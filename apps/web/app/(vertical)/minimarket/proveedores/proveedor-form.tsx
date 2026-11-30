@@ -165,6 +165,23 @@ export function ProveedorForm({ action, proveedor, tenantId, onDone }: Proveedor
           {fe.nombre ? <p className="text-danger text-xs">{fe.nombre}</p> : null}
         </div>
 
+        {/* RIF (libro de compras) */}
+        <div className="space-y-1.5">
+          <Label htmlFor="rif">RIF (opcional)</Label>
+          <Input
+            id="rif"
+            name="rif"
+            placeholder="J-12345678-9"
+            maxLength={20}
+            autoCapitalize="characters"
+            defaultValue={proveedor?.rif ?? ""}
+          />
+          <p className="text-muted-foreground text-xs">
+            Aparece en el libro de compras. {offline ? "Sin conexión no se guarda el RIF." : ""}
+          </p>
+          {fe.rif ? <p className="text-danger text-xs">{fe.rif}</p> : null}
+        </div>
+
         {/* Persona de contacto */}
         <div className="space-y-1.5">
           <Label htmlFor="contacto">Contacto (opcional)</Label>

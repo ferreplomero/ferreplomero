@@ -11,7 +11,7 @@ import { getTasaVigente } from "@/lib/minimarket/exchange-rate";
 import { getCompraConItems } from "@/lib/minimarket/data/compras";
 import { METODOS_COMPRA } from "@/lib/minimarket/constants";
 import { getTimezoneNegocio } from "@/lib/minimarket/timezone";
-import { fmtFechaCorta, fmtFechaLarga } from "@/lib/minimarket/date-format";
+import { fechaEnTz, fmtFechaCorta, fmtFechaLarga } from "@/lib/minimarket/date-format";
 import { parseMetodosPago } from "@/lib/minimarket/metodos-pago";
 import { getSesionAbierta } from "@/lib/minimarket/data/caja";
 import { getSucursalActiva } from "@/lib/minimarket/sucursal-acceso";
@@ -20,6 +20,7 @@ import { esAdminNegocio } from "@/lib/minimarket/permisos";
 import { esEfectivo } from "@/lib/minimarket/pos-calc";
 import { CompraAcciones } from "./compra-acciones";
 import { RegistrarPagoCompra } from "./registrar-pago-compra";
+import { DatosFacturaCompra } from "./datos-factura-compra";
 
 function metodoLabel(metodo: string | null): string | null {
   if (!metodo) return null;
@@ -74,7 +75,7 @@ export default async function CompraDetallePage({ params }: Props) {
       getTasaVigente(supabase, tenantId),
       supabase
         .from("mm_config_negocio")
-        .select("metodos_pago")
+        .select("metodos_pago, parametros")
         .eq("tenant_id", tenantId)
         .maybeSingle(),
       sucursalActiva
@@ -196,6 +197,28 @@ export default async function CompraDetallePage({ params }: Props) {
           </div>
         ) : null}
       </Card>
+
+      <DatosFacturaCompra
+        compraId={compra.id}
+        fecha={fechaEnTz(compra.fecha, tz)}
+        totalUsd={Number(compra.total_usd)}
+        ivaPctDefault={Number(
+          (configMetodosRes.data?.parametros as Record<string, unknown> | null)?.iva_pct ?? 16,
+        )}
+        puedeEditar={esAdmin && compra.estado !== "anulada" && !compra.anulada_at}
+        datos={{
+          docTipo: compra.doc_tipo,
+          docNumero: compra.doc_numero,
+          docControl: compra.doc_control,
+          docAfectada: compra.doc_afectada,
+          tasaDoc: compra.tasa_doc === null ? null : Number(compra.tasa_doc),
+          baseBs: compra.base_bs === null ? null : Number(compra.base_bs),
+          exentoBs: Number(compra.exento_bs ?? 0),
+          alicuotaPct: compra.alicuota_pct === null ? null : Number(compra.alicuota_pct),
+          ivaBs: compra.iva_bs === null ? null : Number(compra.iva_bs),
+          totalDocBs: compra.total_doc_bs === null ? null : Number(compra.total_doc_bs),
+        }}
+      />
 
       {pendienteDePago && compra.estado !== "anulada" ? (
         <Card className="flex flex-col gap-3 border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">

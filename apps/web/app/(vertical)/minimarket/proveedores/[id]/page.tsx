@@ -114,6 +114,12 @@ export default async function ProveedorDetallePage({ params }: Props) {
       <Card className="space-y-3 p-5">
         <h2 className="text-heading font-medium">Contacto</h2>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          {proveedor.rif ? (
+            <div>
+              <dt className="text-muted-foreground text-xs">RIF</dt>
+              <dd className="text-heading tabular-nums">{proveedor.rif}</dd>
+            </div>
+          ) : null}
           {proveedor.contacto ? (
             <div>
               <dt className="text-muted-foreground text-xs">Persona de contacto</dt>
@@ -145,7 +151,7 @@ export default async function ProveedorDetallePage({ params }: Props) {
               </dd>
             </div>
           ) : null}
-          {!proveedor.contacto && !proveedor.telefono && !proveedor.whatsapp ? (
+          {!proveedor.rif && !proveedor.contacto && !proveedor.telefono && !proveedor.whatsapp ? (
             <p className="text-muted-foreground col-span-2">Sin datos de contacto.</p>
           ) : null}
         </dl>

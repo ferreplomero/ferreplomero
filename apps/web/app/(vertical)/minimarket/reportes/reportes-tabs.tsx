@@ -7,6 +7,7 @@ const SECCIONES = [
   { href: "/minimarket/reportes/otros-ingresos", label: "Otros ingresos" },
   { href: "/minimarket/reportes/libro-diario", label: "Libro Diario" },
   { href: "/minimarket/reportes/libro-mayor", label: "Libro Mayor" },
+  { href: "/minimarket/reportes/libro-compras", label: "Libro de Compras" },
   { href: "/minimarket/reportes/categorias", label: "Categorías" },
 ] as const;
 

@@ -202,6 +202,7 @@ export const MINIMARKET_NAV: VerticalNavItem[] = [
       { label: "Otros ingresos", href: `${MINIMARKET_BASE}/reportes/otros-ingresos` },
       { label: "Libro Diario", href: `${MINIMARKET_BASE}/reportes/libro-diario` },
       { label: "Libro Mayor", href: `${MINIMARKET_BASE}/reportes/libro-mayor` },
+      { label: "Libro de Compras", href: `${MINIMARKET_BASE}/reportes/libro-compras` },
     ],
   },
   {

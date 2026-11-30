@@ -27,6 +27,7 @@ import { TZ_DEFAULT } from "@/lib/minimarket/timezone";
 import { margenSobreCosto, precioDesdeMargen } from "@/lib/minimarket/producto-opciones";
 import { getTasaVigente } from "@/lib/minimarket/exchange-rate";
 import { esEfectivo } from "@/lib/minimarket/pos-calc";
+import { calcularDocumentoCompra, TIPOS_DOCUMENTO_COMPRA } from "@/lib/minimarket/libro-compras";
 import { esMetodoConCuenta } from "@/lib/minimarket/bancos";
 import {
   getImpactoCajaGasto,
@@ -66,6 +67,13 @@ const proveedorSchema = z.object({
   contacto: z.string().trim().max(120).optional().or(z.literal("")),
   telefono: z.string().trim().max(30).optional().or(z.literal("")),
   whatsapp: z.string().trim().max(30).optional().or(z.literal("")),
+  /** RIF del proveedor (libro de compras). Se guarda en mayúsculas, sin espacios. */
+  rif: z
+    .string()
+    .trim()
+    .max(20, "El RIF no puede pasar de 20 caracteres.")
+    .optional()
+    .or(z.literal("")),
   notas: z.string().trim().max(500).optional().or(z.literal("")),
   activo: z.boolean(),
 });
@@ -418,6 +426,7 @@ export async function crearProveedor(
     contacto: formData.get("contacto") ?? "",
     telefono: formData.get("telefono") ?? "",
     whatsapp: formData.get("whatsapp") ?? "",
+    rif: formData.get("rif") ?? "",
     notas: formData.get("notas") ?? "",
     activo: formData.get("activo") === "true",
   };
@@ -435,6 +444,7 @@ export async function crearProveedor(
       contacto: toNull(d.contacto),
       telefono: toNull(d.telefono),
       whatsapp: toNull(d.whatsapp),
+      rif: toNull(d.rif?.replace(/\s+/g, "").toUpperCase()),
       notas: toNull(d.notas),
       activo: d.activo,
     })
@@ -470,6 +480,7 @@ export async function actualizarProveedor(
     contacto: formData.get("contacto") ?? "",
     telefono: formData.get("telefono") ?? "",
     whatsapp: formData.get("whatsapp") ?? "",
+    rif: formData.get("rif") ?? "",
     notas: formData.get("notas") ?? "",
     activo: formData.get("activo") === "true",
   };
@@ -486,6 +497,7 @@ export async function actualizarProveedor(
       contacto: toNull(d.contacto),
       telefono: toNull(d.telefono),
       whatsapp: toNull(d.whatsapp),
+      rif: toNull(d.rif?.replace(/\s+/g, "").toUpperCase()),
       notas: toNull(d.notas),
       activo: d.activo,
       updated_at: new Date().toISOString(),
@@ -498,6 +510,159 @@ export async function actualizarProveedor(
   revalidatePath(`${COMPRAS_PATH}/proveedores`);
   revalidatePath(`${COMPRAS_PATH}/proveedores/${proveedorId}`);
   return { ok: true, proveedorId };
+}
+
+// ---------------------------------------------------------------------------
+// Datos fiscales (Libro de Compras IVA)
+// ---------------------------------------------------------------------------
+
+const montoBsSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(\.\d{1,2})?$/, "Monto inválido.")
+  .or(z.literal(""));
+
+const datosFiscalesSchema = z.object({
+  doc_tipo: z.enum(TIPOS_DOCUMENTO_COMPRA).default("FAC"),
+  doc_numero: z.string().trim().max(40, "Máximo 40 caracteres.").default(""),
+  doc_control: z.string().trim().max(40, "Máximo 40 caracteres.").default(""),
+  doc_afectada: z.string().trim().max(40, "Máximo 40 caracteres.").default(""),
+  tasa_doc: z.string().trim().default(""),
+  base_bs: montoBsSchema.default(""),
+  exento_bs: montoBsSchema.default(""),
+  alicuota_pct: z.string().trim().default(""),
+});
+
+type ColumnasFiscalesCompra = Pick<
+  Database["public"]["Tables"]["mm_compras"]["Update"],
+  | "doc_tipo"
+  | "doc_numero"
+  | "doc_control"
+  | "doc_afectada"
+  | "tasa_doc"
+  | "base_bs"
+  | "exento_bs"
+  | "alicuota_pct"
+  | "iva_bs"
+  | "total_doc_bs"
+>;
+
+/**
+ * Lee y valida los datos de la factura del proveedor. Sin N° de factura la
+ * compra NO entra al libro y no se guarda ningún monto fiscal. IVA y total se
+ * calculan AQUÍ con `calcularDocumentoCompra` (nunca se toma el del cliente).
+ */
+function parsearDatosFiscales(
+  formData: FormData,
+): { columnas: ColumnasFiscalesCompra } | { fieldErrors: Record<string, string>; error: string } {
+  const val = (k: string) => {
+    const v = formData.get(k);
+    return typeof v === "string" ? v : undefined;
+  };
+  const parsed = datosFiscalesSchema.safeParse({
+    doc_tipo: val("doc_tipo") || undefined,
+    doc_numero: val("doc_numero"),
+    doc_control: val("doc_control"),
+    doc_afectada: val("doc_afectada"),
+    tasa_doc: val("tasa_doc"),
+    base_bs: val("base_bs"),
+    exento_bs: val("exento_bs"),
+    alicuota_pct: val("alicuota_pct"),
+  });
+  if (!parsed.success) {
+    return {
+      fieldErrors: fieldErrors(parsed.error),
+      error: parsed.error.issues[0]?.message ?? "Datos de la factura inválidos.",
+    };
+  }
+  const f = parsed.data;
+
+  if (!f.doc_numero) {
+    return {
+      columnas: {
+        doc_tipo: "FAC",
+        doc_numero: null,
+        doc_control: null,
+        doc_afectada: null,
+        tasa_doc: null,
+        base_bs: null,
+        exento_bs: 0,
+        alicuota_pct: null,
+        iva_bs: null,
+        total_doc_bs: null,
+      },
+    };
+  }
+
+  const alicuota = Number(f.alicuota_pct || "0");
+  if (!Number.isFinite(alicuota) || alicuota < 0 || alicuota > 100) {
+    const msg = "El % de IVA debe estar entre 0 y 100.";
+    return { fieldErrors: { alicuota_pct: msg }, error: msg };
+  }
+  const montos = calcularDocumentoCompra({
+    baseBs: Number(f.base_bs || "0"),
+    exentoBs: Number(f.exento_bs || "0"),
+    alicuotaPct: alicuota,
+  });
+  if (montos.totalBs <= 0) {
+    const msg = "Escribe la base imponible o el monto exento de la factura.";
+    return { fieldErrors: { base_bs: msg }, error: msg };
+  }
+  if (f.doc_tipo !== "FAC" && !f.doc_afectada) {
+    const msg = "Indica el N° de la factura afectada por la nota.";
+    return { fieldErrors: { doc_afectada: msg }, error: msg };
+  }
+  const tasa = Number(f.tasa_doc);
+
+  return {
+    columnas: {
+      doc_tipo: f.doc_tipo,
+      doc_numero: f.doc_numero,
+      doc_control: f.doc_control || null,
+      doc_afectada: f.doc_tipo === "FAC" ? null : f.doc_afectada,
+      tasa_doc: Number.isFinite(tasa) && tasa > 0 ? tasa : null,
+      base_bs: montos.baseBs,
+      exento_bs: montos.exentoBs,
+      alicuota_pct: montos.alicuotaPct,
+      iva_bs: montos.ivaBs,
+      total_doc_bs: montos.totalBs,
+    },
+  };
+}
+
+/**
+ * Edita SOLO los datos fiscales de una compra (Libro de Compras). No toca
+ * stock, costos, deudas, caja ni bancos. Solo administradores del negocio.
+ */
+export async function actualizarDatosFiscalesCompra(
+  compraId: string,
+  _prev: CompraResult,
+  formData: FormData,
+): Promise<CompraResult> {
+  const session = await getSessionContext();
+  const tenantId = session?.activeTenant?.id;
+  if (!session || !tenantId) return { error: "Sesión no válida." };
+  const supabase = await createClient();
+  if (!(await esAdminNegocio(supabase, tenantId, session.user.id))) {
+    return { error: "Solo un administrador puede editar los datos fiscales de la compra." };
+  }
+
+  const res = parsearDatosFiscales(formData);
+  if ("error" in res) return { error: res.error, fieldErrors: res.fieldErrors };
+
+  const { data, error } = await supabase
+    .from("mm_compras")
+    .update({ ...res.columnas, updated_at: new Date().toISOString() })
+    .eq("id", compraId)
+    .eq("tenant_id", tenantId)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) return { error: "No se pudieron guardar los datos de la factura." };
+
+  revalidatePath(`${COMPRAS_PATH}/${compraId}`);
+  revalidatePath("/minimarket/reportes/libro-compras");
+  return { ok: true, compraId };
 }
 
 // ---------------------------------------------------------------------------
@@ -572,6 +737,9 @@ export async function crearCompra(_prev: CompraResult, formData: FormData): Prom
   }
 
   const d = parsed.data;
+
+  const fiscal = parsearDatosFiscales(formData);
+  if ("error" in fiscal) return { error: fiscal.error, fieldErrors: fiscal.fieldErrors };
 
   // Cualquier sucursal usada en un reparto debe estar entre las PERMITIDAS
   // del usuario — mismo criterio que decide qué sucursales ve en toda la
@@ -691,6 +859,7 @@ export async function crearCompra(_prev: CompraResult, formData: FormData): Prom
       cuenta_bancaria_id: cuentaId,
       pagada: !esCredito,
       fecha_pago: esCredito ? null : ahoraIso,
+      ...fiscal.columnas,
     })
     .select("id")
     .single();

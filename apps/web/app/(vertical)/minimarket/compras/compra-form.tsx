@@ -16,6 +16,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Button, Card, cn, Dialog, DialogContent, Input, Label, toast } from "@arkiteq/ui";
+import { DatosFacturaFields } from "@/components/minimarket/compras/datos-factura-fields";
 import { PowerSyncContext } from "@powersync/react";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { registrarCompraLocal } from "@/lib/minimarket/powersync/registrar-compra-local";
@@ -215,6 +216,7 @@ export function CompraForm({
   const [productos, setProductos] = React.useState<Producto[]>(productosIniciales);
   const [proveedores, setProveedores] = React.useState<Proveedor[]>(proveedoresIniciales);
   const [proveedorId, setProveedorId] = React.useState("");
+  const [fechaFactura, setFechaFactura] = React.useState(() => hoy());
   const [productoModalOpen, setProductoModalOpen] = React.useState(false);
   const [proveedorModalOpen, setProveedorModalOpen] = React.useState(false);
 
@@ -508,7 +510,14 @@ export function CompraForm({
               <Label htmlFor="fecha">
                 Fecha <span className="text-danger">*</span>
               </Label>
-              <Input id="fecha" name="fecha" type="date" defaultValue={hoy()} required />
+              <Input
+                id="fecha"
+                name="fecha"
+                type="date"
+                defaultValue={hoy()}
+                onChange={(e) => setFechaFactura(e.target.value)}
+                required
+              />
             </div>
 
             {/* Estado inicial */}
@@ -610,6 +619,25 @@ export function CompraForm({
               className="border-border bg-background focus-visible:ring-ring w-full resize-none rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2"
             />
           </div>
+        </Card>
+
+        {/* Datos de la factura del proveedor (Libro de Compras IVA) */}
+        <Card className="space-y-4 p-5">
+          <div>
+            <h3 className="text-heading font-medium">Datos de la factura (libro de compras)</h3>
+            <p className="text-muted-foreground text-xs">
+              Opcional. Con el N° de factura la compra entra al libro de compras del mes.
+              {offline
+                ? " Sin conexión no se guardan: complétalos luego en el detalle de la compra."
+                : ""}
+            </p>
+          </div>
+          <DatosFacturaFields
+            totalUsd={totalUsd}
+            fecha={fechaFactura}
+            ivaPctDefault={ivaPct}
+            fieldErrors={state.fieldErrors}
+          />
         </Card>
 
         {/* Buscador de productos */}
