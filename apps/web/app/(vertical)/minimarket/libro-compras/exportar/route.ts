@@ -27,7 +27,8 @@ export async function GET(request: NextRequest) {
   if (!session || !tenantId) return new NextResponse("No autorizado", { status: 401 });
 
   const sp = request.nextUrl.searchParams;
-  const tipo = sp.get("tipo") === "excel" ? "excel" : "pdf";
+  const tipoParam = sp.get("tipo");
+  const tipo = tipoParam === "excel" || tipoParam === "csv" ? tipoParam : "pdf";
 
   const supabase = await createClient();
   const tz = await getTimezoneNegocio(supabase, tenantId);
@@ -51,6 +52,73 @@ export async function GET(request: NextRequest) {
   };
   const generado = fmtFechaHora(new Date().toISOString(), tz);
   const { filas, totales, resumen } = libro;
+
+  if (tipo === "csv") {
+    // Separador ";" y coma decimal: así lo abre bien Excel en español (Venezuela).
+    const cel = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const num = (n: number) => n.toFixed(2).replace(".", ",");
+    const lineas = [
+      cel(
+        `Libro de Compras I.V.A. - ${negocio.nombre}${negocio.rif ? ` - RIF ${negocio.rif}` : ""}`,
+      ),
+      `Desde: ${fechaVe(desde)};Hasta: ${fechaVe(hasta)};Condiciones: Contado/Crédito`,
+      "",
+      [
+        "Fecha",
+        "R.I.F.",
+        "Descripción",
+        "Planilla de importación",
+        "Tipo",
+        "Documento",
+        "No. Control",
+        "No. Factura afectada",
+        "Total impuesto incluido",
+        "Sin derecho a crédito",
+        "Base imponible",
+        "%",
+        "Impuesto I.V.A.",
+      ].join(";"),
+      ...filas.map((f) =>
+        [
+          fechaVe(f.fecha),
+          cel(f.rif ?? ""),
+          cel(f.proveedor),
+          "",
+          f.docTipo,
+          cel(f.docNumero),
+          cel(f.docControl ?? ""),
+          cel(f.docAfectada ?? ""),
+          num(f.totalBs),
+          num(f.exentoBs),
+          num(f.baseBs),
+          num(f.alicuotaPct),
+          num(f.ivaBs),
+        ].join(";"),
+      ),
+      [
+        "Totales",
+        ...Array<string>(7).fill(""),
+        num(totales.totalBs),
+        num(totales.exentoBs),
+        num(totales.baseBs),
+        "",
+        num(totales.ivaBs),
+      ].join(";"),
+      "",
+      ";Base imponible;Crédito fiscal",
+      `Compras exentas y/o sin derecho a crédito fiscal;${num(resumen.exentas.baseBs)};${num(resumen.exentas.creditoBs)}`,
+      `Compras importación sólo alícuota general;${num(resumen.importacion.baseBs)};${num(resumen.importacion.creditoBs)}`,
+      `Compras internas sólo alícuota general;${num(resumen.internasGeneral.baseBs)};${num(resumen.internasGeneral.creditoBs)}`,
+    ];
+    // BOM para que Excel reconozca los acentos (UTF-8).
+    return new NextResponse("﻿" + lineas.join("\r\n"), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="libro-compras_${desde}_${hasta}.csv"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   if (tipo === "excel") {
     const wb = new ExcelJS.Workbook();

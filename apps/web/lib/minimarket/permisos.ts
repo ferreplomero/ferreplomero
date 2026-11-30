@@ -72,6 +72,8 @@ const MODULO_POR_RUTA: ModuloDeRuta[] = [
   { prefix: "/minimarket/tasa", modulo: "tasa" },
   { prefix: "/minimarket/reportes", modulo: "reportes" },
   { prefix: "/minimarket/finanzas", modulo: "finanzas" },
+  // Libro de Compras IVA: información fiscal, mismo permiso que Finanzas.
+  { prefix: "/minimarket/libro-compras", modulo: "finanzas" },
   { prefix: "/minimarket/configuracion", modulo: "configuracion" },
   { prefix: "/minimarket/personal", modulo: "personal" },
   { prefix: "/minimarket/deudas", modulo: "deudas" },

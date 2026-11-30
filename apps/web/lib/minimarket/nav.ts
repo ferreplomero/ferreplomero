@@ -8,6 +8,7 @@ import {
   HandCoins,
   Home,
   Landmark,
+  NotebookTabs,
   RefreshCw,
   Settings,
   ShoppingBag,
@@ -202,7 +203,6 @@ export const MINIMARKET_NAV: VerticalNavItem[] = [
       { label: "Otros ingresos", href: `${MINIMARKET_BASE}/reportes/otros-ingresos` },
       { label: "Libro Diario", href: `${MINIMARKET_BASE}/reportes/libro-diario` },
       { label: "Libro Mayor", href: `${MINIMARKET_BASE}/reportes/libro-mayor` },
-      { label: "Libro de Compras", href: `${MINIMARKET_BASE}/reportes/libro-compras` },
     ],
   },
   {
@@ -211,6 +211,14 @@ export const MINIMARKET_NAV: VerticalNavItem[] = [
     icon: Landmark,
     description:
       "Control interno: IVA registrado en ventas, IGTF cobrado, desglose por método de pago. Información de apoyo contable para entregar al contador.",
+    fase: 7,
+  },
+  {
+    label: "Libro de Compras",
+    href: `${MINIMARKET_BASE}/libro-compras`,
+    icon: NotebookTabs,
+    description:
+      "Libro de Compras I.V.A. del mes: tipo, N° de factura, N° de control, base imponible, IVA y total por factura. Descarga en PDF, Excel o CSV para el contador.",
     fase: 7,
   },
   {

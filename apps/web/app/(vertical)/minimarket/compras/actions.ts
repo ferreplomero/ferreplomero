@@ -661,7 +661,7 @@ export async function actualizarDatosFiscalesCompra(
   if (error || !data) return { error: "No se pudieron guardar los datos de la factura." };
 
   revalidatePath(`${COMPRAS_PATH}/${compraId}`);
-  revalidatePath("/minimarket/reportes/libro-compras");
+  revalidatePath("/minimarket/libro-compras");
   return { ok: true, compraId };
 }
 
