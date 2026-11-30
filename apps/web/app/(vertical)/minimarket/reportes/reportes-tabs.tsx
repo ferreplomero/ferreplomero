@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const SECCIONES = [
   { href: "/minimarket/reportes", label: "Resumen general" },
+  { href: "/minimarket/reportes/diario", label: "Reporte diario" },
   { href: "/minimarket/reportes/ganancias", label: "Ganancias" },
   { href: "/minimarket/reportes/gastos", label: "Gastos operativos" },
   { href: "/minimarket/reportes/otros-ingresos", label: "Otros ingresos" },
